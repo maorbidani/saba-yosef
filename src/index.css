@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Frank Ruhl Libre", Georgia, serif;
+  --font-sans: "Heebo", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  --canvas: #f6f4ef;
+  --surface: #ffffff;
+  --border-subtle: #dcd6ca;
+  --ink: #1c1917;
+  --ink-muted: #57534e;
+  --accent: #7a5200;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: var(--font-sans);
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+/* Portrait crispness tuning for print and screen */
+.portrait-generosity {
+  filter: contrast(1.12) brightness(1.03) saturate(0.92);
+}
+
+.portrait-bw {
+  filter: grayscale(1) contrast(1.16) brightness(1.04);
+}
+
+/* Dedicated A4 millimeter-exact print stylesheet */
+.print-only-deck {
+  display: none;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 0mm;
+}
+
+@media print {
+  html,
+  body {
+    width: 210mm;
+    height: auto;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-deck {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .print-sheet {
+    width: 210mm !important;
+    height: 297mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    position: relative !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border: none !important;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .print-sheet:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  .portrait-generosity {
+    filter: contrast(1.14) brightness(1.04) saturate(0.9);
+  }
+
+  .portrait-bw {
+    filter: grayscale(1) contrast(1.18) brightness(1.05);
+  }
+}
+
+/* 3D card flip for interactive single-card inspection */
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+.transform-style-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

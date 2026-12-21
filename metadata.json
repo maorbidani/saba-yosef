@@ -1,0 +1,6 @@
+{
+  "name": "קלפי סבא יוסף הלל ז״ל — הדפסה דו-צדדית חדה",
+  "description": "גרסה משופרת, חדה ומיושרת ב-0 מ״מ להדפסה דו-צדדית של 42 קלפי משימות טוב לזכרו של סבא יוסף הלל ז״ל.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
