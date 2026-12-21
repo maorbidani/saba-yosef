@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Printer } from 'lucide-react';
+import { FileDown, Image as ImageIcon, Printer } from 'lucide-react';
 import { BoxGeometry, PrintConfig, SheetGeometry } from '../lib/layout';
+import {
+  downloadFlattenedPdf,
+  downloadSingleSheetJpg,
+  renderSleeveSheetCanvas,
+  renderTraySheetCanvas,
+} from '../lib/sheetRenderer';
 
 const MM_TO_PX = 96 / 25.4;
 
@@ -566,6 +572,8 @@ export function SleeveSheet({ box, config, scale = 1, isPrintMode = false }: Sle
               borderRadius: '1.2mm',
               padding: '4mm 4.5mm',
               gap: '2.6mm',
+              transform: config.rotateSleeveBack ? 'rotate(180deg)' : 'none',
+              transformOrigin: 'center center',
             }}
           >
             <div
@@ -660,7 +668,7 @@ export function SleeveSheet({ box, config, scale = 1, isPrintMode = false }: Sle
           ← צד ימין: {cmLabel(box.sleeveSideH)}
         </div>
         <div style={{ height: `${box.sleeveBackH}mm` }} className="flex items-center">
-          ← גב: {cmLabel(box.sleeveBackH)}
+          ← גב{config.rotateSleeveBack ? ' (הפוך לקיפול)' : ''}: {cmLabel(box.sleeveBackH)}
         </div>
         <div style={{ height: `${box.sleeveSideH}mm` }} className="flex items-center">
           ← צד שמאל: {cmLabel(box.sleeveSideH)}
@@ -748,6 +756,9 @@ export function BoxWorkspace({
   onPrintAll,
 }: BoxWorkspaceProps) {
   const [previewScale, setPreviewScale] = useState<number>(0.56);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -770,43 +781,110 @@ export function BoxWorkspace({
     return () => ro.disconnect();
   }, []);
 
+  const handleDownloadBoxPdf = async () => {
+    setExportError(null);
+    setBusyKey('pdf');
+    try {
+      setExportStatus('מכין PDF לקופסה (0/2)...');
+      await downloadFlattenedPdf(
+        [
+          { filename: 'saba-yosef-box-1-tray.jpg', render: () => renderTraySheetCanvas(box, config) },
+          { filename: 'saba-yosef-box-2-sleeve.jpg', render: () => renderSleeveSheetCanvas(box, config) },
+        ],
+        'saba-yosef-hallel-box-a4.pdf',
+        (done, total) => setExportStatus(`מכין PDF לקופסה (${done}/${total})...`)
+      );
+      setExportStatus('קובץ ה-PDF של הקופסה ירד בהצלחה — מותאם להדפסה נקייה במדפסות HP ואנדרואיד.');
+    } catch {
+      setExportError('לא הצלחנו ליצור PDF לקופסה. נסה להוריד את שתי התמונות בנפרד (JPG).');
+      setExportStatus(null);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleDownloadBoxSingle = async (kind: 'tray' | 'sleeve') => {
+    setExportError(null);
+    setBusyKey(kind);
+    try {
+      setExportStatus(kind === 'tray' ? 'מייצא תמונת מגירה...' : 'מייצא תמונת שרוול...');
+      await downloadSingleSheetJpg({
+        filename: kind === 'tray' ? 'saba-yosef-box-1-tray.jpg' : 'saba-yosef-box-2-sleeve.jpg',
+        render: () =>
+          kind === 'tray'
+            ? renderTraySheetCanvas(box, config)
+            : renderSleeveSheetCanvas(box, config),
+      });
+      setExportStatus(
+        kind === 'tray'
+          ? 'תמונת המגירה ירדה — מוכנה להדפסה מהגלריה או מ-HP Smart.'
+          : 'תמונת השרוול ירדה — מוכנה להדפסה מהגלריה או מ-HP Smart.'
+      );
+    } catch {
+      setExportError('שגיאה בהורדת התמונה.');
+      setExportStatus(null);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   return (
     <section
       id="box"
       className="max-w-6xl mx-auto px-5 md:px-8 py-12 border-b border-[#DCD6CA]"
     >
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <p className="text-xs font-medium text-[#7A5200] mb-1 tabular-nums">
-            קופסת גפרורים תואמת · 2 עמודי A4 · מותאם אוטומטית לקלפים {geometry.cardW}×{geometry.cardH} מ״מ
-          </p>
-          <h2 className="text-2xl md:text-3xl font-editorial font-bold text-stone-900 leading-tight">
-            פריסת קופסה ושרוול חיצוני מותאמים לגודל הקלפים
-          </h2>
-          <p className="text-sm text-stone-700 mt-1.5 max-w-2xl">
-            הקופסה המקורית התאימה לקלפים הקטנים (6.5 ס״מ). הגרסה הזו מחושבת מחדש כך ש־42 הקלפים
-            הגדולים והברורים יחליקו בקלות לתוך המגירה, עם תמונת השער המקורית של סבא יוסף הלל ז״ל
-            בחדות גבוהה וללא חפיפות טקסט.
-          </p>
+      <div className="flex flex-col gap-4 mb-6">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-medium text-[#7A5200] mb-1 tabular-nums">
+              קופסת גפרורים תואמת · 2 עמודי A4 · מותאם אוטומטית לקלפים {geometry.cardW}×{geometry.cardH} מ״מ
+            </p>
+            <h2 className="text-2xl md:text-3xl font-editorial font-bold text-stone-900 leading-tight">
+              פריסת קופסה ושרוול חיצוני מותאמים לגודל הקלפים
+            </h2>
+            <p className="text-sm text-stone-700 mt-1.5 max-w-2xl">
+              הקופסה המקורית התאימה לקלפים הקטנים (6.5 ס״מ). הגרסה הזו מחושבת מחדש כך ש־42 הקלפים
+              הגדולים והברורים יחליקו בקלות לתוך המגירה, עם תמונת השער המקורית של סבא יוסף הלל ז״ל
+              בחדות גבוהה וללא חפיפות טקסט.
+            </p>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={onPrintBox}
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#2E4032] hover:bg-[#1F2E22] rounded-md transition-colors whitespace-nowrap shrink-0"
+            disabled={busyKey !== null}
+            onClick={handleDownloadBoxPdf}
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#2E4032] hover:bg-[#1F2E22] disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
           >
-            <Printer className="w-4 h-4" />
-            הדפס קופסה (2 עמודים)
+            <FileDown className="w-4 h-4" />
+            {busyKey === 'pdf' ? 'מייצא PDF...' : 'הורד PDF לקופסה תואם HP (2 עמודים)'}
           </button>
           <button
             type="button"
+            disabled={busyKey !== null}
+            onClick={onPrintBox}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-stone-800 bg-white border border-stone-300 hover:bg-stone-50 disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <Printer className="w-4 h-4" />
+            הדפס קופסה ישירות
+          </button>
+          <button
+            type="button"
+            disabled={busyKey !== null}
             onClick={onPrintAll}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-stone-800 bg-white border border-stone-300 hover:bg-stone-50 rounded-md transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-stone-800 bg-white border border-stone-300 hover:bg-stone-50 disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
           >
             הדפס הכל (14 עמודים)
           </button>
         </div>
+
+        {exportStatus && (
+          <p className="text-xs font-medium text-[#1F3B2C] m-0 tabular-nums">{exportStatus}</p>
+        )}
+        {exportError && (
+          <p className="text-xs font-medium text-[#991B1B] m-0">{exportError}</p>
+        )}
       </div>
 
       {/* Controls + live computed measurements */}
@@ -841,6 +919,36 @@ export function BoxWorkspace({
               </button>
             </div>
           </div>
+
+          <div>
+            <span className="block text-xs font-semibold text-stone-700 mb-1.5">
+              כיוון גב האריזה (לקיפול)
+            </span>
+            <div className="flex items-center gap-1 p-1 bg-[#F4F1EA] rounded-md">
+              <button
+                type="button"
+                onClick={() => onUpdateConfig({ rotateSleeveBack: true })}
+                className={`py-1.5 px-3 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                  config.rotateSleeveBack
+                    ? 'bg-white text-stone-950 shadow-sm'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                הפוך על הדף (ישר באריזה)
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdateConfig({ rotateSleeveBack: false })}
+                className={`py-1.5 px-3 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                  !config.rotateSleeveBack
+                    ? 'bg-white text-stone-950 shadow-sm'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                ישר על הדף
+              </button>
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-2 text-xs tabular-nums border-t lg:border-t-0 lg:border-r border-stone-200 pt-3 lg:pt-0 lg:pr-6">
@@ -870,17 +978,33 @@ export function BoxWorkspace({
       {/* Side-by-side preview of Tray + Sleeve */}
       <div ref={stageRef} className="grid grid-cols-1 md:grid-cols-2 gap-7 items-start">
         <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs text-stone-700 px-0.5 tabular-nums">
+          <div className="flex items-center justify-between gap-2 text-xs text-stone-700 px-0.5 tabular-nums">
             <span className="font-semibold">עמוד 1 — המגירה הפנימית</span>
-            <span className="text-stone-500">חד־צדדי · A4</span>
+            <button
+              type="button"
+              disabled={busyKey !== null}
+              onClick={() => handleDownloadBoxSingle('tray')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-white border border-stone-300 text-stone-800 hover:bg-stone-50 disabled:opacity-60 rounded transition-colors whitespace-nowrap shrink-0"
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              {busyKey === 'tray' ? 'מייצא...' : 'הורד JPG'}
+            </button>
           </div>
           <TraySheet box={box} config={config} scale={previewScale} />
         </div>
 
         <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs text-stone-700 px-0.5 tabular-nums">
+          <div className="flex items-center justify-between gap-2 text-xs text-stone-700 px-0.5 tabular-nums">
             <span className="font-semibold">עמוד 2 — השרוול החיצוני</span>
-            <span className="text-stone-500">חד־צדדי · A4</span>
+            <button
+              type="button"
+              disabled={busyKey !== null}
+              onClick={() => handleDownloadBoxSingle('sleeve')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-white border border-stone-300 text-stone-800 hover:bg-stone-50 disabled:opacity-60 rounded transition-colors whitespace-nowrap shrink-0"
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              {busyKey === 'sleeve' ? 'מייצא...' : 'הורד JPG'}
+            </button>
           </div>
           <SleeveSheet box={box} config={config} scale={previewScale} />
         </div>

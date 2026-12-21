@@ -84,11 +84,11 @@ html {
   }
 
   .portrait-generosity {
-    filter: contrast(1.14) brightness(1.04) saturate(0.9);
+    filter: none !important;
   }
 
   .portrait-bw {
-    filter: grayscale(1) contrast(1.18) brightness(1.05);
+    filter: none !important;
   }
 }
 

@@ -17,6 +17,7 @@ export interface PrintConfig {
   showFooterNote: boolean;
   showPortrait: boolean;
   boxWallHeight: BoxWallHeight;
+  rotateSleeveBack: boolean;
 }
 
 export const DEFAULT_PRINT_CONFIG: PrintConfig = {
@@ -29,6 +30,7 @@ export const DEFAULT_PRINT_CONFIG: PrintConfig = {
   showFooterNote: true,
   showPortrait: true,
   boxWallHeight: 26,
+  rotateSleeveBack: true,
 };
 
 export interface SheetGeometry {

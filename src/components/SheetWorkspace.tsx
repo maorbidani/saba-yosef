@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Eye, Layers, Printer, RotateCcw } from 'lucide-react';
+import { Download, Eye, FileDown, Image as ImageIcon, Layers, Printer, RotateCcw } from 'lucide-react';
 import { PrintConfig, SheetGeometry, SheetPair } from '../lib/layout';
+import {
+  downloadFlattenedPdf,
+  downloadSingleSheetJpg,
+  downloadZipOfJpgs,
+  ExportSheetTask,
+  renderCardSheetCanvas,
+} from '../lib/sheetRenderer';
 import { A4Sheet } from './A4Sheet';
 
 interface SheetWorkspaceProps {
@@ -26,6 +33,9 @@ export function SheetWorkspace({
   const [showAllSheets, setShowAllSheets] = useState<boolean>(false);
   const [showOverlay, setShowOverlay] = useState<boolean>(false);
   const [previewScale, setPreviewScale] = useState<number>(0.58);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -49,6 +59,74 @@ export function SheetWorkspace({
     return () => ro.disconnect();
   }, []);
 
+  const buildAllTasks = (): ExportSheetTask[] =>
+    pairs.flatMap((pair) => [
+      {
+        filename: `saba-yosef-page-${String(pair.frontPageNum).padStart(2, '0')}-front.jpg`,
+        render: () => renderCardSheetCanvas(pair, 'front', config, geometry),
+      },
+      {
+        filename: `saba-yosef-page-${String(pair.backPageNum).padStart(2, '0')}-back.jpg`,
+        render: () => renderCardSheetCanvas(pair, 'back', config, geometry),
+      },
+    ]);
+
+  const handleExportPdf = async () => {
+    setExportError(null);
+    setBusyKey('pdf');
+    try {
+      const tasks = buildAllTasks();
+      setExportStatus(`מכין PDF תואם מדפסת (0/${tasks.length})...`);
+      await downloadFlattenedPdf(tasks, 'saba-yosef-hallel-cards-a4.pdf', (done, total) => {
+        setExportStatus(`מכין PDF תואם מדפסת (${done}/${total})...`);
+      });
+      setExportStatus('קובץ ה-PDF ירד בהצלחה — מותאם להדפסה נקייה במדפסות HP ואנדרואיד.');
+    } catch {
+      setExportError('לא הצלחנו לייצא את קובץ ה-PDF. נסה להוריד את התמונות בנפרד (JPG).');
+      setExportStatus(null);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleExportZip = async () => {
+    setExportError(null);
+    setBusyKey('zip');
+    try {
+      const tasks = buildAllTasks();
+      setExportStatus(`מכין תמונות להדפסה (0/${tasks.length})...`);
+      await downloadZipOfJpgs(tasks, 'saba-yosef-hallel-cards-jpg.zip', (done, total) => {
+        setExportStatus(`מכין תמונות להדפסה (${done}/${total})...`);
+      });
+      setExportStatus('כל 12 התמונות ירדו בקובץ ZIP. פתחו בגלריה והדפיסו כתמונות A4 רגילות.');
+    } catch {
+      setExportError('שגיאה ביצירת קובץ ה-ZIP. נסה להוריד עמוד בודד.');
+      setExportStatus(null);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleExportSingle = async (pair: SheetPair, side: 'front' | 'back') => {
+    const pageNum = side === 'front' ? pair.frontPageNum : pair.backPageNum;
+    const key = `single-${pageNum}`;
+    setExportError(null);
+    setBusyKey(key);
+    try {
+      setExportStatus(`מייצא תמונה לעמוד ${pageNum}...`);
+      await downloadSingleSheetJpg({
+        filename: `saba-yosef-page-${String(pageNum).padStart(2, '0')}-${side}.jpg`,
+        render: () => renderCardSheetCanvas(pair, side, config, geometry),
+      });
+      setExportStatus(`תמונת עמוד ${pageNum} ירדה בהצלחה — מוכנה להדפסה מהגלריה או מ-HP Smart.`);
+    } catch {
+      setExportError(`שגיאה בהורדת תמונת עמוד ${pageNum}.`);
+      setExportStatus(null);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const visiblePairs = showAllSheets ? pairs : [pairs[activeSheet] ?? pairs[0]];
 
   return (
@@ -56,24 +134,61 @@ export function SheetWorkspace({
       id="sheets"
       className="max-w-6xl mx-auto px-5 md:px-8 py-12 border-b border-[#DCD6CA]"
     >
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <p className="text-xs font-medium text-[#7A5200] mb-1 tabular-nums">
-            6 גיליונות דו־צדדיים · 12 עמודי A4 · מידות קלף {geometry.cardW}×{geometry.cardH} מ״מ
-          </p>
-          <h2 className="text-2xl md:text-3xl font-editorial font-bold text-stone-900 leading-tight">
-            תצוגה מקדימה להדפסה דו־צדדית
-          </h2>
+      <div className="flex flex-col gap-4 mb-6">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-medium text-[#7A5200] mb-1 tabular-nums">
+              6 גיליונות דו־צדדיים · 12 עמודי A4 · מידות קלף {geometry.cardW}×{geometry.cardH} מ״מ
+            </p>
+            <h2 className="text-2xl md:text-3xl font-editorial font-bold text-stone-900 leading-tight">
+              תצוגה מקדימה והורדה להדפסה ללא שגיאות
+            </h2>
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onPrint}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7A5200] hover:bg-[#5E3F00] rounded-md transition-colors whitespace-nowrap shrink-0 self-start md:self-auto"
-        >
-          <Printer className="w-4 h-4" />
-          הדפס או שמור PDF (12 עמודים)
-        </button>
+        {/* Dedicated HP / Android-safe export action bar */}
+        <div className="bg-[#FAF8F3] border border-[#D4CBB8] rounded-md p-4 flex flex-col gap-3">
+          <div className="text-xs text-stone-800 leading-relaxed">
+            <strong>שגיאת מדפסת במדפסות HP או באנדרואיד?</strong> הדפסה ישירה מהדפדפן עלולה להיכשל
+            או לאבד תמונות במדפסות רשת. השתמשו באחד מכפתורי ההורדה הבאים שמייצרים תמונות A4 חדות
+            ונקיות (240 DPI) — בדיוק כמו הדפסת תמונה רגילה:
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={busyKey !== null}
+              onClick={handleExportPdf}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#7A5200] hover:bg-[#5E3F00] disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <FileDown className="w-4 h-4" />
+              {busyKey === 'pdf' ? 'מייצא PDF...' : 'הורד PDF תואם HP (12 עמודים)'}
+            </button>
+            <button
+              type="button"
+              disabled={busyKey !== null}
+              onClick={handleExportZip}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#1C1917] hover:bg-stone-800 disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="w-4 h-4" />
+              {busyKey === 'zip' ? 'אורז תמונות...' : 'הורד 12 תמונות JPG (ZIP)'}
+            </button>
+            <button
+              type="button"
+              disabled={busyKey !== null}
+              onClick={onPrint}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-stone-800 bg-white border border-stone-300 hover:bg-stone-50 disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <Printer className="w-4 h-4" />
+              הדפסה ישירה מהדפדפן
+            </button>
+          </div>
+          {exportStatus && (
+            <p className="text-xs font-medium text-[#1F3B2C] m-0 tabular-nums">{exportStatus}</p>
+          )}
+          {exportError && (
+            <p className="text-xs font-medium text-[#991B1B] m-0">{exportError}</p>
+          )}
+        </div>
       </div>
 
       {/* Print Settings Toolbar */}
@@ -330,9 +445,20 @@ export function SheetWorkspace({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-7 items-start">
               {/* Front side */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs text-stone-700 px-0.5 tabular-nums">
-                  <span className="font-semibold">עמוד {pair.frontPageNum} — צד קדמי</span>
-                  <span className="text-stone-500">מיקום ימין→שמאל</span>
+                <div className="flex items-center justify-between gap-2 text-xs text-stone-700 px-0.5 tabular-nums">
+                  <div>
+                    <span className="font-semibold">עמוד {pair.frontPageNum} — צד קדמי</span>
+                    <span className="text-stone-500 mr-2">ימין→שמאל</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyKey !== null}
+                    onClick={() => handleExportSingle(pair, 'front')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-white border border-stone-300 text-stone-800 hover:bg-stone-50 disabled:opacity-60 rounded transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    {busyKey === `single-${pair.frontPageNum}` ? 'מייצא...' : 'הורד JPG'}
+                  </button>
                 </div>
                 <A4Sheet
                   grid={pair.frontGrid}
@@ -349,14 +475,22 @@ export function SheetWorkspace({
 
               {/* Back side */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs text-stone-700 px-0.5 tabular-nums">
-                  <span className="font-semibold">
-                    עמוד {pair.backPageNum} — צד אחורי (
-                    {config.flipMode === 'long' ? 'מראה לצלע ארוכה' : 'מראה לצלע קצרה'})
-                  </span>
-                  <span className="text-stone-500">
-                    {config.flipMode === 'long' ? 'ימין↔שמאל' : 'מעלה↔מטה'}
-                  </span>
+                <div className="flex items-center justify-between gap-2 text-xs text-stone-700 px-0.5 tabular-nums">
+                  <div>
+                    <span className="font-semibold">
+                      עמוד {pair.backPageNum} — צד אחורי (
+                      {config.flipMode === 'long' ? 'מראה לצלע ארוכה' : 'מראה לצלע קצרה'})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyKey !== null}
+                    onClick={() => handleExportSingle(pair, 'back')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-white border border-stone-300 text-stone-800 hover:bg-stone-50 disabled:opacity-60 rounded transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    {busyKey === `single-${pair.backPageNum}` ? 'מייצא...' : 'הורד JPG'}
+                  </button>
                 </div>
                 <A4Sheet
                   grid={pair.backGrid}

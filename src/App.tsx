@@ -90,10 +90,24 @@ export default function App() {
 
   const triggerPrint = (target: PrintTarget) => {
     setPrintTarget(target);
+    const originalTitle = document.title;
+    const safeTitle =
+      target === 'box'
+        ? 'Saba_Yosef_Box_A4'
+        : target === 'all'
+          ? 'Saba_Yosef_Cards_And_Box_A4'
+          : 'Saba_Yosef_Cards_A4';
+    document.title = safeTitle;
+    const restoreTitle = () => {
+      document.title = originalTitle;
+      window.removeEventListener('afterprint', restoreTitle);
+    };
+    window.addEventListener('afterprint', restoreTitle);
     // Allow React to commit the selected print deck sheets before opening print dialog
     window.setTimeout(() => {
       window.print();
-    }, 60);
+      window.setTimeout(restoreTitle, 3000);
+    }, 80);
   };
 
   const handlePrint = () => triggerPrint('cards');
@@ -286,8 +300,8 @@ export default function App() {
                 },
                 {
                   num: '03',
-                  title: 'גרפיקת רקע ודיו',
-                  body: 'ב־Chrome / Edge פתחו "הגדרות נוספות" והפעילו Background graphics. למדפסת שחור־לבן בחרו למעלה מצב "שחור־לבן חד".',
+                  title: 'פתרון לשגיאות HP ואנדרואיד',
+                  body: 'אם Print Spooler מציג שגיאת מדפסת או שתמונות נעלמות, הורידו למעלה "PDF תואם HP" או "תמונות JPG" והדפיסו ישירות מהגלריה או מאפליקציית HP Smart.',
                 },
                 {
                   num: '04',
